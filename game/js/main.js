@@ -367,10 +367,11 @@ function stageShot(name) {
     state.daylightLeft = 9 * 60 + 24;
     state.sun = 0.55;
     state.camera = 'chase';
-    state.targets[2] = { x: -350, y: 470, z: 50, radius: 64, heading: -2.10, name: 'Kestrel Cove', island: 'kestrel', done: false };
+    state.targets[2] = { x: 180, y: 500, z: 210, radius: 86, heading: -2.10, name: 'Kestrel Cove', island: 'kestrel', done: false };
     state.flight = newFlight(route, { x: 950, y: 545, z: 800, heading: -2.10 });
-    Object.assign(state.flight, { bank: 0.24, pitch: 0.05, speed: 46, throttle: 0.58, fuel: 68, vertical: 2.8, lift: 3.4, inThermal: true });
-    state.thermals[0] = { ...state.thermals[0], x: 260, z: 420, radius: 360, strength: 4.6, top: 1250 };
+    Object.assign(state.flight, { bank: 0.52, pitch: 0.05, speed: 42, throttle: 0.58, fuel: 68, vertical: 4.1, lift: 4.9, inThermal: true, centred: true });
+    state.thermals[0] = { ...state.thermals[0], x: 240, z: 300, radius: 340, strength: 4.6, top: 1150 };
+    state.parcels = [{ x: 760, y: 470, z: 640, vx: 0, vy: -6, vz: 0, spin: 0.3, chute: true, age: 2 }];
   } else if (name === 'cockpit') {
     state.lettersDelivered = 5;
     state.activeTarget = 5;
@@ -380,8 +381,8 @@ function stageShot(name) {
     const strip = STRIPS[1];                       // Pinewatch Field
     const rad = strip.heading * Math.PI / 180;
     state.flight = newFlight(route, {
-      x: strip.x - Math.sin(rad) * 1180, y: strip.alt + 168,
-      z: strip.z - Math.cos(rad) * 1180, heading: rad,
+      x: strip.x - Math.sin(rad) * 1080, y: strip.alt + 152,
+      z: strip.z - Math.cos(rad) * 1080, heading: rad,
     });
     Object.assign(state.flight, { bank: 0.06, pitch: -0.04, speed: 33, throttle: 0.34, fuel: 44, vertical: -1.8, lift: 0, inThermal: false });
     state.targets[5] = { x: strip.x + Math.sin(rad) * 900, y: strip.alt + 300, z: strip.z + Math.cos(rad) * 900, radius: 58, heading: rad, name: 'Pinewatch', island: 'pinewatch', done: false };

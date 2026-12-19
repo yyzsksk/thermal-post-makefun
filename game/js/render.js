@@ -187,10 +187,32 @@ export function drawTerrain(ctx, camera, state) {
         : peak < island.peak * 0.78 ? palette.high : palette.rock;
       if (island.biome === 'fjord' && peak > 470) base = '#eef3f6';
       if (island.biome === 'volcano' && peak > 430) base = '#332e2b';
+      // Lowland field patchwork: the worked land below the hills is a quilt
+      // of wheat, pasture, plough and orchard, hedged in dark green, so a
+      // pilot can read height and drift off the ground itself.
+      const worked = peak >= 14 && peak < island.peak * 0.34
+        && (island.biome === 'atoll' || island.biome === 'pine' || island.biome === 'lantern');
+      if (worked) {
+        const fx = Math.floor((a.wx + 4000) / 340);
+        const fz = Math.floor((a.wz + 4000) / 340);
+        const pick = Math.abs((fx * 73856093) ^ (fz * 19349663)) % 5;
+        base = ['#8fbf5a', '#d9b95e', '#6da34e', '#b5c46a', '#7c9a4a'][pick];
+      }
       const slope = Math.abs(a.wy - d.wy) / Math.max(30, (rows[r + 1][0].p.depth - a.p.depth));
+      // Directional light: west faces catch the low sun, east faces fall
+      // into blue shade, so ridges model instead of reading as flat facets.
+      const westFace = clamp(((a.wy + e.wy) - (b.wy + d.wy)) / 90, -0.16, 0.16);
       const grain = 0.94 + ((Math.sin(a.wx * 12.9898 + a.wz * 78.233) * 43758.5453) % 1 + 1) % 1 * 0.12;
-      const sunShade = clamp((1.06 - slope * 0.55 - state.sun * 0.48) * grain, 0.34, 1.14);
+      const sunShade = clamp((1.06 - slope * 0.55 - state.sun * 0.48 + westFace) * grain, 0.34, 1.18);
       polygon(ctx, [a.p, b.p, d.p, e.p], shade(base, sunShade));
+      if (worked && a.p.depth < 2600) {
+        ctx.strokeStyle = 'rgba(46,84,44,0.45)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(a.p.x, a.p.y);
+        ctx.lineTo(b.p.x, b.p.y);
+        ctx.stroke();
+      }
       if (peak < 16 && peak >= 1.2) {
         ctx.strokeStyle = 'rgba(255,248,225,0.5)';
         ctx.lineWidth = 1.4;
@@ -241,6 +263,46 @@ export function drawStrips(ctx, camera, state) {
         ctx.beginPath(); ctx.arc(p.x, p.y, r * 3.2, 0, Math.PI * 2); ctx.fill();
       }
     }
+    // PAPI glidepath lights beside the threshold and a ladder of approach
+    // gates on the extended centreline: two white, two red means she is
+    // riding the slope home; all red and the pines are coming up to meet her.
+    if (dist < 3200) {
+      const rel = Math.atan2(state.flight.x - strip.x, state.flight.z - strip.z);
+      const slope = (state.flight.y - strip.alt) / Math.max(200, dist);
+      for (let i = 0; i < 4; i++) {
+        const p = corner(-strip.length / 2 + 40, strip.width / 2 + 16 + i * 11);
+        if (!p) continue;
+        const white = slope > 0.055 + i * 0.022;
+        const r = clamp(p.scale * 3.4, 2, 8);
+        const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 3);
+        glow.addColorStop(0, white ? 'rgba(255,250,230,0.98)' : 'rgba(255,70,50,0.98)');
+        glow.addColorStop(1, 'rgba(255,120,60,0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath(); ctx.arc(p.x, p.y, r * 3, 0, Math.PI * 2); ctx.fill();
+        void rel;
+      }
+      for (let gate = 1; gate <= 4; gate++) {
+        const back = strip.length / 2 + gate * 260;
+        const gy = strip.alt + gate * 260 * 0.088;
+        const left = project(camera,
+          strip.x - along.x * back - across.x * 52, gy, strip.z - along.z * back - across.z * 52);
+        const right = project(camera,
+          strip.x - along.x * back + across.x * 52, gy, strip.z - along.z * back + across.z * 52);
+        if (!left || !right) continue;
+        ctx.strokeStyle = `rgba(140,255,190,${0.75 - gate * 0.13})`;
+        ctx.lineWidth = clamp(left.scale * 4, 1.6, 5);
+        ctx.beginPath();
+        ctx.moveTo(left.x, left.y);
+        ctx.lineTo(right.x, right.y);
+        ctx.stroke();
+        for (const end of [left, right]) {
+          ctx.beginPath();
+          ctx.arc(end.x, end.y, clamp(end.scale * 3, 1.8, 6), 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(170,255,205,0.95)';
+          ctx.fill();
+        }
+      }
+    }
     const label = project(camera, strip.x, strip.alt + 66, strip.z);
     if (label && dist < 3400) {
       ctx.font = `700 ${clamp(label.scale * 15, 11, 21)}px 'Trebuchet MS', sans-serif`;
@@ -259,8 +321,32 @@ export function drawThermals(ctx, camera, state) {
     const dist = Math.hypot(thermal.x - state.flight.x, thermal.z - state.flight.z);
     if (dist > 2400) continue;
     const near = clamp(1 - dist / 2400, 0.08, 1);
+    // A golden helix ribbon winds up the core: the free altitude has a
+    // visible road, and banking along it is the whole game in one image.
+    // Only nearby columns wear the ribbon; distant ones keep their rings,
+    // so a sky full of thermals never turns into scribble.
+    if (dist < 1650) {
+    ctx.beginPath();
+    let helixStarted = false;
+    for (let i = 0; i <= 72; i++) {
+      const t = i / 72;
+      const angle = thermal.phase + state.time * 0.45 + t * Math.PI * 6;
+      const r = thermal.radius * 0.42 * (1 - t * 0.30);
+      const p = project(camera,
+        thermal.x + Math.sin(angle) * r, 50 + t * thermal.top, thermal.z + Math.cos(angle) * r);
+      if (!p) { helixStarted = false; continue; }
+      if (!helixStarted) { ctx.moveTo(p.x, p.y); helixStarted = true; }
+      else ctx.lineTo(p.x, p.y);
+    }
+    ctx.strokeStyle = `rgba(255,206,96,${0.38 * near})`;
+    ctx.lineWidth = clamp(2600 / Math.max(300, dist) * 2.2, 1.4, 5);
+    ctx.shadowColor = 'rgba(255,180,60,0.8)';
+    ctx.shadowBlur = 10 * near;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    }
     // Stacked, slowly turning ellipses: rising air made visible.
-    for (let level = 0; level < 6; level++) {
+    for (let level = 0; level < 7; level++) {
       const y = 60 + level * (thermal.top / 7) + Math.sin(state.time * 0.9 + thermal.phase + level) * 14;
       const centre = project(camera, thermal.x, y, thermal.z);
       if (!centre) continue;
@@ -268,9 +354,30 @@ export function drawThermals(ctx, camera, state) {
       if (radius < 4) continue;
       ctx.beginPath();
       ctx.ellipse(centre.x, centre.y, radius, radius * 0.24, camera.roll, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(255,240,205,${0.14 * near})`;
+      ctx.strokeStyle = `rgba(255,240,205,${0.16 * near})`;
       ctx.lineWidth = clamp(centre.scale * 3.2, 1, 4.5);
       ctx.stroke();
+    }
+    // The cumulus cap every real thermal wears: a bright cauliflower lid
+    // parked on top of the column, readable from the next island.
+    const cap = dist < 2000 ? project(camera, thermal.x, thermal.top + 90, thermal.z) : null;
+    if (cap) {
+      const cs = thermal.radius * 0.85 * cap.scale;
+      if (cs > 10) {
+        for (let i = 0; i < 6; i++) {
+          const ox = (i - 2.5) * cs * 0.30;
+          const oy = Math.sin(i * 2.1 + thermal.phase) * cs * 0.08 - Math.abs(i - 2.5) * cs * 0.03;
+          const rr = cs * (0.34 - Math.abs(i - 2.5) * 0.045);
+          const grad = ctx.createRadialGradient(cap.x + ox, cap.y + oy - rr * 0.35, rr * 0.1, cap.x + ox, cap.y + oy, rr);
+          grad.addColorStop(0, `rgba(255,250,238,${0.88 * near})`);
+          grad.addColorStop(0.75, `rgba(250,220,190,${0.55 * near})`);
+          grad.addColorStop(1, 'rgba(245,205,175,0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.ellipse(cap.x + ox, cap.y + oy, rr * 1.35, rr * 0.62, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
     }
     // Motes spiralling up the core.
     ctx.fillStyle = `rgba(255,226,160,${0.75 * near})`;
@@ -336,6 +443,34 @@ export function drawRings(ctx, camera, state) {
     ctx.shadowBlur = active ? 18 : 6;
     ctx.stroke();
     ctx.shadowBlur = 0;
+    // The active ring hangs in a pillar of light with chevrons climbing it,
+    // so the next delivery reads across a whole sea road, not just up close.
+    if (active) {
+      const foot = project(camera, target.x, Math.max(2, target.y - 620), target.z);
+      const head = project(camera, target.x, target.y + 300, target.z);
+      if (foot && head) {
+        const beamW = clamp(head.scale * 30, 5, 46);
+        const beam = ctx.createLinearGradient(0, head.y, 0, foot.y);
+        beam.addColorStop(0, 'rgba(255,205,90,0)');
+        beam.addColorStop(0.45, 'rgba(255,205,90,0.20)');
+        beam.addColorStop(1, 'rgba(255,180,70,0.05)');
+        ctx.fillStyle = beam;
+        ctx.fillRect(head.x - beamW / 2, head.y, beamW, foot.y - head.y);
+        ctx.fillStyle = 'rgba(255,224,150,0.85)';
+        for (let i = 0; i < 4; i++) {
+          const t = ((state.time * 0.22 + i / 4) % 1);
+          const cy = foot.y - (foot.y - head.y) * t;
+          const cw = beamW * (0.5 + t * 0.4);
+          ctx.beginPath();
+          ctx.moveTo(head.x - cw, cy);
+          ctx.lineTo(head.x, cy - cw * 0.55);
+          ctx.lineTo(head.x + cw, cy);
+          ctx.lineTo(head.x, cy - cw * 0.18);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    }
     // A letter emblem at the hub of the active ring: this is the job.
     if (active) {
       const hub = project(camera, target.x, target.y, target.z);
@@ -447,6 +582,68 @@ export function drawProps(ctx, camera, state) {
       ctx.arc(base.x, lampY, Math.max(2, s * 0.09), 0, Math.PI * 2);
       ctx.fillStyle = '#ffe9a8';
       ctx.fill();
+    } else if (prop.kind === 'windmill') {
+      const w = s * 0.34;
+      polygon(ctx, [
+        { x: base.x - w / 2, y: base.y }, { x: base.x + w / 2, y: base.y },
+        { x: base.x + w * 0.30, y: base.y - s }, { x: base.x - w * 0.30, y: base.y - s },
+      ], shade('#f0e2c4', 1 - state.sun * 0.32));
+      polygon(ctx, [
+        { x: base.x - w * 0.42, y: base.y - s }, { x: base.x + w * 0.42, y: base.y - s },
+        { x: base.x, y: base.y - s * 1.22 },
+      ], shade('#8a4a34', 1 - state.sun * 0.3));
+      const hubY = base.y - s * 0.94;
+      const spin = state.time * (0.7 + prop.hue) + prop.hue * 9;
+      for (let blade = 0; blade < 4; blade++) {
+        const a = spin + blade * Math.PI / 2;
+        const tipX = base.x + Math.cos(a) * s * 0.62;
+        const tipY = hubY + Math.sin(a) * s * 0.62;
+        ctx.strokeStyle = shade('#e8dcc0', 1 - state.sun * 0.25);
+        ctx.lineWidth = Math.max(2, s * 0.07);
+        ctx.beginPath();
+        ctx.moveTo(base.x, hubY);
+        ctx.lineTo(tipX, tipY);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(250,240,214,0.92)';
+        ctx.fillRect(tipX - s * 0.05, tipY - s * 0.05, s * 0.10, s * 0.16);
+      }
+      ctx.beginPath();
+      ctx.arc(base.x, hubY, Math.max(2, s * 0.06), 0, Math.PI * 2);
+      ctx.fillStyle = '#6a4230';
+      ctx.fill();
+    } else if (prop.kind === 'sailboat') {
+      const drift = Math.sin(state.time * 0.12 + prop.hue * 20) * 26;
+      const bx = base.x + drift * base.scale * 0.4;
+      const heel = Math.sin(state.time * 0.8 + prop.hue * 12) * s * 0.05;
+      // Wake: a fading V astern.
+      ctx.strokeStyle = 'rgba(235,248,255,0.55)';
+      ctx.lineWidth = Math.max(1.4, s * 0.045);
+      ctx.beginPath();
+      ctx.moveTo(bx, base.y);
+      ctx.lineTo(bx - s * 1.5, base.y + s * 0.20);
+      ctx.moveTo(bx, base.y);
+      ctx.lineTo(bx - s * 1.5, base.y - s * 0.06);
+      ctx.stroke();
+      // Hull and two white sails, lit amber at dusk.
+      polygon(ctx, [
+        { x: bx - s * 0.55, y: base.y }, { x: bx + s * 0.62, y: base.y },
+        { x: bx + s * 0.38, y: base.y + s * 0.16 }, { x: bx - s * 0.34, y: base.y + s * 0.16 },
+      ], shade('#7a3b2a', 1 - state.sun * 0.3));
+      const sail = shade('#fdf6e0', 1 - state.sun * 0.22);
+      polygon(ctx, [
+        { x: bx + heel, y: base.y - s * 1.25 }, { x: bx, y: base.y - s * 0.05 },
+        { x: bx + s * 0.52, y: base.y - s * 0.05 },
+      ], sail);
+      polygon(ctx, [
+        { x: bx + heel, y: base.y - s * 1.10 }, { x: bx - s * 0.05, y: base.y - s * 0.05 },
+        { x: bx - s * 0.44, y: base.y - s * 0.05 },
+      ], shade('#f3e3bc', 1 - state.sun * 0.22));
+      ctx.strokeStyle = '#5a4230';
+      ctx.lineWidth = Math.max(1.4, s * 0.04);
+      ctx.beginPath();
+      ctx.moveTo(bx + heel, base.y - s * 1.28);
+      ctx.lineTo(bx, base.y);
+      ctx.stroke();
     } else if (prop.kind === 'postbox') {
       ctx.fillStyle = '#b03a1e';
       ctx.fillRect(base.x - s * 0.3, base.y - s, s * 0.6, s);
@@ -489,10 +686,28 @@ export function drawPlaneChase(ctx, camera, state) {
   const { width, height } = camera;
   const flight = state.flight;
   const bob = Math.sin(state.time * 2.1) * 3;
+  // Her shadow races over fields and water below: altitude you can see.
+  const groundY = terrainHeight(flight.x, flight.z);
+  const shadow = project(camera, flight.x + 60, Math.max(1.5, groundY + 1.5), flight.z + 40);
+  if (shadow && flight.y - groundY < 900) {
+    const fade = clamp(1 - (flight.y - groundY) / 900, 0.08, 0.5);
+    const sw = clamp(shadow.scale * 150, 14, 190);
+    ctx.save();
+    ctx.translate(shadow.x, shadow.y);
+    ctx.rotate(flight.bank * 0.4);
+    ctx.fillStyle = `rgba(18,28,40,${fade})`;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, sw, sw * 0.16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(0, sw * 0.05, sw * 0.16, sw * 0.30, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
   ctx.save();
-  ctx.translate(width / 2, height * 0.685 + bob - flight.pitch * 46);
+  ctx.translate(width / 2, height * 0.665 + bob - flight.pitch * 46);
   ctx.rotate(flight.bank * 0.62);
-  const s = height / 720 * 0.68;
+  const s = height / 720 * 0.86;
 
   // Wingtip vortices when she is working: banked hard or riding a thermal.
   if (Math.abs(flight.bank) > 0.45 || flight.inThermal) {
@@ -517,6 +732,34 @@ export function drawPlaneChase(ctx, camera, state) {
     { x: -258 * s, y: 16 * s }, { x: -84 * s, y: -16 * s }, { x: 84 * s, y: -16 * s },
     { x: 258 * s, y: 16 * s }, { x: 238 * s, y: 34 * s }, { x: -238 * s, y: 34 * s },
   ], wing);
+  ctx.strokeStyle = 'rgba(120,84,40,0.55)';
+  ctx.lineWidth = 2 * s;
+  // Rib stitching across both wings and postal roundels near the tips.
+  ctx.strokeStyle = 'rgba(140,104,58,0.42)';
+  ctx.lineWidth = 1.6 * s;
+  for (let rib = 0; rib < 9; rib++) {
+    const rx = (86 + rib * 19) * s;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(side * rx, (-13 + rib * 2.6) * s);
+      ctx.lineTo(side * rx, (27 + rib * 0.8) * s);
+      ctx.stroke();
+    }
+  }
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.arc(side * 196 * s, 12 * s, 15 * s, 0, Math.PI * 2);
+    ctx.fillStyle = '#26355c';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(side * 196 * s, 12 * s, 9.5 * s, 0, Math.PI * 2);
+    ctx.fillStyle = '#fdf3d8';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(side * 196 * s, 12 * s, 4.5 * s, 0, Math.PI * 2);
+    ctx.fillStyle = '#c8432b';
+    ctx.fill();
+  }
   ctx.strokeStyle = 'rgba(120,84,40,0.55)';
   ctx.lineWidth = 2 * s;
   for (const side of [-1, 1]) {
@@ -745,6 +988,45 @@ export function drawWeather(ctx, camera, state) {
   const { width, height } = camera;
   ctx.fillStyle = 'rgba(38,48,72,0.30)';
   ctx.fillRect(0, 0, width, height);
+  // A storm front banked across the horizon and one fork of lightning
+  // stitching cloud to sea, frozen mid-flash for the screenshot sky.
+  for (let i = 0; i < 9; i++) {
+    const cx = width * (0.06 + i * 0.115);
+    const cy = height * 0.24 + Math.sin(i * 1.7) * height * 0.030;
+    const rr = height * (0.10 + (i % 3) * 0.025);
+    const grad = ctx.createRadialGradient(cx, cy - rr * 0.3, rr * 0.1, cx, cy, rr);
+    grad.addColorStop(0, 'rgba(74,86,112,0.62)');
+    grad.addColorStop(0.75, 'rgba(52,62,88,0.40)');
+    grad.addColorStop(1, 'rgba(48,58,84,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rr * 1.5, rr * 0.58, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const flash = 0.55 + 0.45 * Math.sin(state.time * 7.3);
+  if (flash > 0.35) {
+    const bx = width * 0.72;
+    const by = height * 0.34;
+    ctx.save();
+    ctx.shadowColor = 'rgba(210,225,255,0.95)';
+    ctx.shadowBlur = 22;
+    ctx.strokeStyle = `rgba(240,246,255,${flash})`;
+    ctx.lineWidth = 3.4;
+    ctx.beginPath();
+    ctx.moveTo(bx, by);
+    ctx.lineTo(bx - width * 0.018, by + height * 0.09);
+    ctx.lineTo(bx + width * 0.012, by + height * 0.10);
+    ctx.lineTo(bx - width * 0.026, by + height * 0.21);
+    ctx.lineTo(bx - width * 0.004, by + height * 0.22);
+    ctx.lineTo(bx - width * 0.034, by + height * 0.33);
+    ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(bx - width * 0.018, by + height * 0.09);
+    ctx.lineTo(bx - width * 0.062, by + height * 0.17);
+    ctx.stroke();
+    ctx.restore();
+  }
   ctx.strokeStyle = 'rgba(215,232,248,0.5)';
   ctx.lineWidth = 1.6;
   for (let i = 0; i < 150; i++) {

@@ -6,13 +6,17 @@
 
 A thirsty mail plane, 36 thermals to steal altitude from, 18 letters to
 deliver across 6 islands before dusk, and 9 lit strips to land on:
-24 routes, 9 winds, 12 medals.
+24 routes, 9 winds, 12 medals, 18 sailboats on the sea roads, 12 windmills
+reading the wind, PAPI glidepath lights and approach gates on every strip.
 
-Your engine drinks fuel. Rising air is free — if you are patient enough to
-bank inside a spiral of warm air with the birds and let the vario sing.
-Thread the gold rings, or drop letter parcels by parachute onto the red
-postboxes. Stall under 65 km/h, scrape the pines, splash in the sea, or
-grease her onto a strip at last light and let the postmaster stamp the card.
+Your engine drinks fuel. Rising air is free — follow the golden helix up a
+thermal column, bank 20–45° to centre the core with the birds under its
+cumulus cap, and the column carries you 50% harder while the vario sings.
+Thread the gold rings in their pillars of light, or drop letter parcels by
+parachute onto the red postboxes. Stall under 65 km/h, scrape the pines,
+splash in the sea, or ride two-white-two-red down the approach gates, flare
+into the ground-effect cushion, and grease her onto a strip at last light
+while the postmaster stamps the card.
 
 ## Fly
 

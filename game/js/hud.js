@@ -187,7 +187,9 @@ export function drawGauges(ctx, width, height, state) {
   drawGauge(ctx, centreX + gap * 1.5, baseY, radius, 1 - flight.damage / 100, 'AIRFRAME',
     `${Math.round(100 - flight.damage)}%`, 0.3);
   if (flight.inThermal) {
-    label(ctx, `THERMAL +${flight.lift.toFixed(1)} m/s — FREE ALTITUDE`,
+    label(ctx, flight.centred
+      ? `CENTRED +${flight.lift.toFixed(1)} m/s — THE COLUMN CARRIES HER`
+      : `THERMAL +${flight.lift.toFixed(1)} m/s — BANK TO CENTRE THE CORE`,
       centreX, baseY - radius - 20, 15, '#8fe388');
   }
 }

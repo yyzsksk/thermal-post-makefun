@@ -83,8 +83,8 @@ export function buildThermals(seed = 7) {
       thermals.push({
         x: island.x + Math.sin(angle) * dist,
         z: island.z + Math.cos(angle) * dist,
-        radius: 300 + random() * 190,
-        strength: 3.2 + random() * 3.4,
+        radius: 430 + random() * 210,
+        strength: 4.4 + random() * 3.2,
         top: 1050 + random() * 650,
         phase: random() * Math.PI * 2,
       });
@@ -97,8 +97,8 @@ export function buildThermals(seed = 7) {
     thermals.push({
       x: a.x + (b.x - a.x) * t + (random() - 0.5) * 900,
       z: a.z + (b.z - a.z) * t + (random() - 0.5) * 900,
-      radius: 340 + random() * 220,
-      strength: 2.6 + random() * 3.0,
+      radius: 460 + random() * 220,
+      strength: 3.6 + random() * 2.8,
       top: 950 + random() * 600,
       phase: random() * Math.PI * 2,
     });
@@ -114,7 +114,7 @@ export function thermalLiftAt(thermals, x, y, z) {
     if (dist > thermal.radius || y > thermal.top) continue;
     const core = Math.cos((dist / thermal.radius) * Math.PI * 0.5);
     const ceilingFade = Math.min(1, Math.max(0, (thermal.top - y) / 260));
-    const here = thermal.strength * core * core * ceilingFade;
+    const here = thermal.strength * Math.pow(core, 1.2) * ceilingFade;
     if (here > lift) { lift = here; strongest = thermal; }
   }
   return { lift, thermal: strongest };
@@ -151,6 +151,30 @@ export function buildProps(seed = 7) {
     const lz = island.z + Math.cos(lightAngle) * island.radius * 0.78;
     props.push({ kind: 'lighthouse', x: lx, y: Math.max(4, terrainHeight(lx, lz)), z: lz, size: 58, hue: random(), island: island.id });
     props.push({ kind: 'postbox', x: island.x + 120, y: terrainHeight(island.x + 120, island.z - 80), z: island.z - 80, size: 10, hue: 0, island: island.id });
+    // Two windmills per island on the high pasture: their turning sails
+    // tell a pilot the wind before the windsock does.
+    for (let i = 0; i < 2; i++) {
+      const angle = random() * Math.PI * 2;
+      const dist = island.radius * (0.30 + random() * 0.30);
+      const x = island.x + Math.sin(angle) * dist;
+      const z = island.z + Math.cos(angle) * dist;
+      const y = terrainHeight(x, z);
+      if (y < 18) continue;
+      props.push({ kind: 'windmill', x, y, z, size: 46 + random() * 14, hue: random(), island: island.id });
+    }
+  }
+  // Eighteen sailboats working the sea roads between islands, white sails
+  // and wakes, so the water crossings have traffic and a sense of speed.
+  for (let i = 0; i < 18; i++) {
+    const a = ISLANDS[i % ISLANDS.length];
+    let placed = false;
+    for (let attempt = 0; attempt < 60 && !placed; attempt++) {
+      const x = -7200 + random() * 15800;
+      const z = -2600 + random() * 15200;
+      if (terrainHeight(x, z) > 3) continue;
+      props.push({ kind: 'sailboat', x, y: 0, z, size: 34 + random() * 20, hue: random(), island: a.id });
+      placed = true;
+    }
   }
   return props;
 }

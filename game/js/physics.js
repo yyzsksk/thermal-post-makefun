@@ -80,15 +80,30 @@ export function stepFlight(flight, input, thermals, wind, dt, time) {
 
   // Rising air: thermals give, sink takes. A banked circle inside a core
   // climbs; straight and level at idle she settles like a tired gull.
-  const { lift, thermal } = thermalLiftAt(thermals, flight.x, flight.y, flight.z);
+  // Centring is a skill with a payoff: hold a steady 20-45 degree bank
+  // turning inside the core and the column carries her up to 45% harder,
+  // while wings-level transit only brushes the lift. The vario sings it.
+  const { lift: rawLift, thermal } = thermalLiftAt(thermals, flight.x, flight.y, flight.z);
+  const bankAbs = Math.abs(flight.bank);
+  const centred = rawLift > 0.65 && bankAbs > 0.34 && bankAbs < 0.85
+    && flight.speed > 24 && flight.speed < 52;
+  flight.centred = centred;
+  const lift = rawLift * (centred ? 1.5 : 1);
   flight.lift = lift;
   flight.inThermal = lift > 0.65;
   if (flight.inThermal) flight.thermalClimb += lift * dt;
   else flight.thermalClimb = Math.max(0, flight.thermalClimb - dt * 14);
+  void thermal;
 
-  const sink = 1.35 + Math.abs(flight.bank) * 0.8 + (flight.stalled ? 5.5 : 0);
+  const sink = 1.25 + Math.abs(flight.bank) * 0.55 + (flight.stalled ? 5.5 : 0);
   const climbFromPitch = Math.sin(flight.pitch) * flight.speed * 0.82;
-  flight.vertical = climbFromPitch + lift - sink + (input.flare ? 0.8 : 0);
+  // Ground effect: in the last wingspan over a strip the cushion of air
+  // halves the sink when she flares, so a patient hold-off greases on
+  // instead of dropping the last metre like a sack of letters.
+  const clearance = flight.y - terrainHeight(flight.x, flight.z);
+  const cushion = input.flare && clearance < 16 && flight.speed > 22
+    ? clamp((16 - clearance) / 16, 0, 1) * 1.5 : 0;
+  flight.vertical = climbFromPitch + lift - sink + (input.flare ? 0.8 : 0) + cushion;
 
   // Wind pushes the whole air mass; gusts arrive as slow swells.
   const gust = Math.sin(time * 0.7 + flight.x * 0.0004) * wind.gust;
@@ -124,7 +139,7 @@ export function touchGround(flight, dt) {
   let onStrip = null;
   for (const strip of STRIPS) {
     const alignment = stripAlignment(strip, flight.x, flight.z, headingDeg);
-    if (alignment.onStrip && alignment.headingError < 26) onStrip = strip;
+    if (alignment.onStrip && alignment.headingError < 32) onStrip = strip;
   }
 
   flight.lastTouchSink = flight.vertical;
@@ -135,7 +150,7 @@ export function touchGround(flight, dt) {
     flight.y = 1.2;
     return 'splash';
   }
-  const gentle = flight.vertical > -4.2 && flight.speed < 40 && Math.abs(flight.bank) < 0.35;
+  const gentle = flight.vertical > -5.0 && flight.speed < 43 && Math.abs(flight.bank) < 0.42;
   if (onStrip && gentle) {
     flight.landed = true;
     flight.y = ground + 2.2;
