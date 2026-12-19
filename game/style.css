@@ -1,0 +1,131 @@
+/* THERMAL POST page chrome: the canvas is the game; panels are paper pinned over it. */
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; background: #10182b; }
+body {
+  font-family: Georgia, 'Times New Roman', serif;
+  color: #f6ead2;
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  background:
+    radial-gradient(1200px 600px at 50% -10%, #31456e 0%, transparent 60%),
+    linear-gradient(#10182b, #0a0f1e);
+}
+#stage {
+  position: relative;
+  width: min(1280px, 100vw);
+  aspect-ratio: 16 / 9;
+  max-height: 100vh;
+}
+#sky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 10px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+  background: #87b5d6;
+}
+.panel {
+  position: absolute;
+  left: 4.5%;
+  top: 7%;
+  width: min(470px, 44%);
+  padding: 26px 30px 22px;
+  border-radius: 6px;
+  color: #2b2118;
+  background:
+    linear-gradient(160deg, rgba(255, 248, 230, 0.97), rgba(244, 226, 190, 0.94));
+  border: 1px solid rgba(122, 90, 48, 0.55);
+  box-shadow: 0 18px 44px rgba(20, 12, 4, 0.45);
+  transform: rotate(-0.6deg);
+}
+.panel.hidden, .hidden { display: none !important; }
+.kicker {
+  margin: 0 0 8px;
+  font-family: 'Trebuchet MS', Verdana, sans-serif;
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  font-weight: 700;
+  color: #9a4a1f;
+}
+h1 {
+  margin: 0;
+  font-size: clamp(44px, 6.2vw, 76px);
+  line-height: 0.92;
+  letter-spacing: 0.02em;
+  color: #26355c;
+  text-shadow: 2px 2px 0 rgba(216, 164, 65, 0.55);
+}
+h2 { margin: 0 0 10px; font-size: 28px; color: #26355c; }
+.tagline { font-size: 16.5px; line-height: 1.45; margin: 14px 0; }
+.title-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 10px; }
+button {
+  font-family: 'Trebuchet MS', Verdana, sans-serif;
+  font-weight: 700;
+  font-size: 14px;
+  padding: 11px 18px;
+  border-radius: 999px;
+  border: 2px solid #26355c;
+  background: #d8542e;
+  color: #fff7e8;
+  cursor: pointer;
+  box-shadow: 0 4px 0 #26355c;
+}
+button:hover { transform: translateY(-1px); box-shadow: 0 5px 0 #26355c; }
+button:active { transform: translateY(2px); box-shadow: 0 2px 0 #26355c; }
+button.ghost { background: transparent; color: #26355c; }
+.keys-line {
+  font-family: 'Trebuchet MS', Verdana, sans-serif;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: #6b543a;
+  margin: 8px 0 0;
+}
+#route-card { width: min(760px, 88%); left: 6%; top: 5%; transform: rotate(0.3deg); }
+.panel-head { display: flex; justify-content: space-between; align-items: start; gap: 16px; }
+#route-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  max-height: 52vh;
+  overflow: auto;
+  padding-right: 4px;
+}
+.route-tile {
+  text-align: left;
+  border-radius: 8px;
+  border: 1.5px solid rgba(38, 53, 92, 0.5);
+  background: rgba(255, 252, 244, 0.75);
+  color: #2b2118;
+  box-shadow: none;
+  padding: 9px 11px;
+  font-weight: 400;
+}
+.route-tile:hover { background: #fff3d6; transform: none; box-shadow: none; }
+.route-tile b { display: block; font-size: 13.5px; color: #26355c; }
+.route-tile span { font-size: 11.5px; color: #6b543a; line-height: 1.35; display: block; }
+.route-tile .stamp { color: #b03a1e; font-weight: 700; letter-spacing: 0.08em; }
+.help-list { margin: 6px 0 16px; padding-left: 18px; line-height: 1.5; font-size: 15px; }
+.help-list li { margin: 7px 0; }
+#toast {
+  position: absolute;
+  left: 50%;
+  bottom: 6%;
+  transform: translateX(-50%) rotate(-0.5deg);
+  padding: 10px 22px;
+  border-radius: 4px;
+  background: rgba(38, 53, 92, 0.92);
+  color: #ffe9bb;
+  font-family: 'Trebuchet MS', Verdana, sans-serif;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .panel { width: 88%; left: 6%; }
+  #route-grid { grid-template-columns: repeat(2, 1fr); }
+}
