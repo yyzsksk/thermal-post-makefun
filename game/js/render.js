@@ -705,9 +705,9 @@ export function drawPlaneChase(ctx, camera, state) {
     ctx.restore();
   }
   ctx.save();
-  ctx.translate(width / 2, height * 0.665 + bob - flight.pitch * 46);
+  ctx.translate(width / 2, height * 0.675 + bob - flight.pitch * 46);
   ctx.rotate(flight.bank * 0.62);
-  const s = height / 720 * 0.86;
+  const s = height / 720 * 0.99;
 
   // Wingtip vortices when she is working: banked hard or riding a thermal.
   if (Math.abs(flight.bank) > 0.45 || flight.inThermal) {
@@ -721,13 +721,16 @@ export function drawPlaneChase(ctx, camera, state) {
     }
   }
 
-  // Main wing, tapered, with postal-red tips and aileron lines.
+  // Main wing, tapered, tips painted in the chosen airframe's colours:
+  // postal red for the Kestrel, fjord blue for the Swift, ember for the Dart.
+  const paint = (flight.aircraft && flight.aircraft.paint) || '#c8432b';
+  const trim = (flight.aircraft && flight.aircraft.trim) || '#26355c';
   const wing = ctx.createLinearGradient(-260 * s, 0, 260 * s, 0);
-  wing.addColorStop(0, '#c8432b');
+  wing.addColorStop(0, paint);
   wing.addColorStop(0.14, '#f3e5c3');
   wing.addColorStop(0.5, '#fbf0d2');
   wing.addColorStop(0.86, '#f3e5c3');
-  wing.addColorStop(1, '#c8432b');
+  wing.addColorStop(1, paint);
   polygon(ctx, [
     { x: -258 * s, y: 16 * s }, { x: -84 * s, y: -16 * s }, { x: 84 * s, y: -16 * s },
     { x: 258 * s, y: 16 * s }, { x: 238 * s, y: 34 * s }, { x: -238 * s, y: 34 * s },
@@ -757,7 +760,7 @@ export function drawPlaneChase(ctx, camera, state) {
     ctx.fill();
     ctx.beginPath();
     ctx.arc(side * 196 * s, 12 * s, 4.5 * s, 0, Math.PI * 2);
-    ctx.fillStyle = '#c8432b';
+    ctx.fillStyle = paint;
     ctx.fill();
   }
   ctx.strokeStyle = 'rgba(120,84,40,0.55)';
@@ -789,9 +792,9 @@ export function drawPlaneChase(ctx, camera, state) {
     { x: -30 * s, y: -26 * s }, { x: 30 * s, y: -26 * s }, { x: 40 * s, y: 34 * s },
     { x: 22 * s, y: 104 * s }, { x: -22 * s, y: 104 * s }, { x: -40 * s, y: 34 * s },
   ], body);
-  ctx.fillStyle = '#c8432b';
+  ctx.fillStyle = paint;
   ctx.fillRect(-38 * s, 30 * s, 76 * s, 9 * s);
-  ctx.fillStyle = '#26355c';
+  ctx.fillStyle = trim;
   ctx.font = `700 ${17 * s}px 'Trebuchet MS', sans-serif`;
   ctx.textAlign = 'center';
   ctx.fillText('POST·7', 0, 66 * s);

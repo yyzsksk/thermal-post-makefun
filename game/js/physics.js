@@ -12,12 +12,18 @@ export const PLANE = {
   tankLitres: 120,
 };
 
-export function newFlight(route, start) {
+const DEFAULT_AIRCRAFT = {
+  name: 'Kestrel K-3', thrust: 1, thirst: 1, stall: PLANE.stallSpeed,
+  glide: 1, centre: 1.5, turn: 1, paint: '#c8432b', trim: '#26355c',
+};
+
+export function newFlight(route, start, aircraft = DEFAULT_AIRCRAFT) {
   return {
     x: start.x, y: start.y, z: start.z,
     heading: start.heading, pitch: 0, bank: 0,
     speed: 44, throttle: 0.62, vertical: 0,
     fuel: route.fuel, damage: 0,
+    aircraft, cargoKg: 0, centredSeconds: 0,
     thermalClimb: 0, inThermal: false, lift: 0,
     stalled: false, landed: false, crashed: false, splash: false,
     groundSpeed: 0, lastTouchSink: 0, scrapeTimer: 0,
@@ -61,13 +67,17 @@ export function stepFlight(flight, input, thermals, wind, dt, time) {
   flight.pitch += (targetPitch - flight.pitch) * Math.min(1, dt * 2.6 * authority);
   flight.bank += (targetBank - flight.bank) * Math.min(1, dt * 3.1 * authority);
 
-  flight.stalled = flight.speed < PLANE.stallSpeed;
+  const craft = flight.aircraft || DEFAULT_AIRCRAFT;
+  // A heavy load raises the stall and deepens every sink: 100 kg of seed
+  // sacks and engine spares is a different aeroplane from a sack of letters.
+  const loadShare = Math.min(1.6, (flight.cargoKg || 0) / 120);
+  flight.stalled = flight.speed < craft.stall * (1 + loadShare * 0.16);
   if (flight.stalled) flight.pitch -= dt * 0.55;          // the nose drops itself
-  flight.heading += Math.tan(flight.bank) * (9.81 / Math.max(16, flight.speed)) * dt;
+  flight.heading += Math.tan(flight.bank) * (9.81 / Math.max(16, flight.speed)) * craft.turn * dt;
 
   // Energy bookkeeping: thrust, gravity along the flight path, drag that
   // grows with speed and with every degree of bank.
-  const thrust = flight.fuel > 0 ? flight.throttle * 5.4 : 0;
+  const thrust = flight.fuel > 0 ? flight.throttle * 5.4 * craft.thrust / (1 + loadShare * 0.22) : 0;
   // The flight path sags below the nose by the sink angle, and gravity
   // along that sagging path is what keeps a gliding plane flying.
   const pathAngle = flight.pitch - 1.5 / Math.max(14, flight.speed);
@@ -88,14 +98,16 @@ export function stepFlight(flight, input, thermals, wind, dt, time) {
   const centred = rawLift > 0.65 && bankAbs > 0.34 && bankAbs < 0.85
     && flight.speed > 24 && flight.speed < 52;
   flight.centred = centred;
-  const lift = rawLift * (centred ? 1.5 : 1);
+  if (centred) flight.centredSeconds = (flight.centredSeconds || 0) + dt;
+  const lift = rawLift * (centred ? craft.centre : 1) / (1 + loadShare * 0.18);
   flight.lift = lift;
   flight.inThermal = lift > 0.65;
   if (flight.inThermal) flight.thermalClimb += lift * dt;
   else flight.thermalClimb = Math.max(0, flight.thermalClimb - dt * 14);
   void thermal;
 
-  const sink = 1.25 + Math.abs(flight.bank) * 0.55 + (flight.stalled ? 5.5 : 0);
+  const sink = (1.25 + Math.abs(flight.bank) * 0.55) * craft.glide * (1 + loadShare * 0.3)
+    + (flight.stalled ? 5.5 : 0);
   const climbFromPitch = Math.sin(flight.pitch) * flight.speed * 0.82;
   // Ground effect: in the last wingspan over a strip the cushion of air
   // halves the sink when she flares, so a patient hold-off greases on
@@ -121,8 +133,12 @@ export function stepFlight(flight, input, thermals, wind, dt, time) {
 }
 
 function burnFuel(flight, dt) {
-  // The thirst: full throttle drinks roughly four times idle.
-  const burn = (0.14 + flight.throttle * flight.throttle * 1.15) * dt;
+  // The thirst: full throttle drinks roughly four times idle, the thirsty
+  // airframes drink faster still, and a heavy load is paid for at the pump.
+  const craft = flight.aircraft || DEFAULT_AIRCRAFT;
+  const loadShare = Math.min(1.6, (flight.cargoKg || 0) / 120);
+  const burn = (0.14 + flight.throttle * flight.throttle * 1.15)
+    * craft.thirst * (1 + loadShare * 0.25) * dt;
   flight.fuel = Math.max(0, flight.fuel - burn);
   if (flight.fuel <= 0) flight.throttle = Math.min(flight.throttle, 0.02);
 }

@@ -269,16 +269,17 @@ export function drawMission(ctx, width, height, state) {
   const headline = state.finished
     ? 'ROUTE COMPLETE — THE POST IS HOME'
     : target
-      ? `DELIVER ${state.lettersDelivered + 1}/${route.letters} · ${target.name.toUpperCase()}`
-      : 'ALL LETTERS AWAY — LAND ON A LIT STRIP';
+      ? `DELIVER ${state.lettersDelivered + 1}/${route.letters} · ${(target.cargo ? target.cargo.name : 'parcel').toUpperCase()} → ${target.name.toUpperCase()}`
+      : 'ALL PARCELS AWAY — LAND ON A LIT STRIP';
   label(ctx, headline, width / 2, y0 + 25, 16, '#ffe9bb');
   const distKm = target
     ? (Math.hypot(target.x - state.flight.x, target.z - state.flight.z) / 1000).toFixed(1)
     : '—';
   const duskMin = Math.max(0, state.daylightLeft / 60);
+  const craftName = state.flight.aircraft ? state.flight.aircraft.name : 'Kestrel K-3';
   label(ctx,
-    `${route.name} · ${lettersLeft} letters aboard · target ${distKm} km · ` +
-    `dusk in ${Math.floor(duskMin)}:${String(Math.floor(state.daylightLeft % 60)).padStart(2, '0')} · ` +
+    `${craftName} · ${lettersLeft} parcels · ${Math.round(state.flight.cargoKg || 0)} kg aboard · ${distKm} km · ` +
+    `dusk ${Math.floor(duskMin)}:${String(Math.floor(state.daylightLeft % 60)).padStart(2, '0')} · ` +
     `wind ${route.wind.name} ${route.wind.speed} m/s`,
     width / 2, y0 + 46, 12.5, '#d8c9a0');
 

@@ -1,7 +1,7 @@
 // THERMAL POST main loop: route setup, pilot input, deliveries by ring and
 // by parachute parcel, strip services, dusk, medals, and the staged scenes
 // the screenshots are taken from. The renderer and HUD only ever read state.
-import { ROUTES, MEDALS, islandById, routeSummary } from './routes.js';
+import { ROUTES, MEDALS, AIRCRAFT, cargoFor, islandById, routeSummary } from './routes.js';
 import { buildThermals, buildProps, buildClouds, terrainHeight, nearestStrip, STRIPS } from './world.js';
 import { newFlight, stepFlight, landingGrade, routeGrade } from './physics.js';
 import { drawScene, project } from './render.js';
@@ -34,6 +34,14 @@ const state = {
   finished: false,
   ringsThreaded: 0,
   parcelsDropped: 0,
+  aircraftIndex: 0,            // hangar pick, keys 1-6
+  cargoKindsDelivered: new Set(),
+  fragileBroken: 0,
+  startCargoKg: 0,
+  maxAltitude: 0,
+  maxSpeedKmh: 0,
+  lowDelivery: false,
+  nightDelivery: false,
   stripsVisited: new Set(),
   islandsVisited: new Set(),
   sunScreenX: -9999,
@@ -80,6 +88,7 @@ export function buildTargets(route) {
         heading: Math.atan2(next.x - x, next.z - z),
         name: island.name,
         island: islandId,
+        cargo: cargoFor(route, targets.length),
         done: false,
       });
     }
@@ -99,6 +108,14 @@ export function startRoute(route, { airborne = true } = {}) {
   state.finished = false;
   state.ringsThreaded = 0;
   state.parcelsDropped = 0;
+  state.cargoKindsDelivered = new Set();
+  state.fragileBroken = 0;
+  state.maxAltitude = 0;
+  state.maxSpeedKmh = 0;
+  state.lowDelivery = false;
+  state.nightDelivery = false;
+  state.bestThermalClimb = 0;
+  state.bestLandingSink = -99;
   state.stripsVisited = new Set();
   state.islandsVisited = new Set([route.from]);
   state.daylightLeft = route.daylightMinutes * 60;
@@ -106,9 +123,14 @@ export function startRoute(route, { airborne = true } = {}) {
   state.sun = 0.38;
   const first = state.targets[0];
   const heading = first ? Math.atan2(first.x - home.x, first.z - home.z) : strip.heading * Math.PI / 180;
+  const craft = AIRCRAFT[state.aircraftIndex];
   state.flight = newFlight(route, airborne
     ? { x: home.x - Math.sin(heading) * 1700, y: 640, z: home.z - Math.cos(heading) * 1700, heading }
-    : { x: strip.x, y: strip.alt + 2.2, z: strip.z, heading: strip.heading * Math.PI / 180 });
+    : { x: strip.x, y: strip.alt + 2.2, z: strip.z, heading: strip.heading * Math.PI / 180 }, craft);
+  // The whole load rides from the first minute: she climbs out heavy and
+  // gets livelier with every parcel that leaves the sacks.
+  state.startCargoKg = state.targets.reduce((sum, t) => sum + t.cargo.kg, 0);
+  state.flight.cargoKg = state.startCargoKg;
   if (!airborne) {
     state.flight.landed = true;
     state.flight.speed = 0;
@@ -116,7 +138,7 @@ export function startRoute(route, { airborne = true } = {}) {
   }
   state.mode = 'flying';
   showPanel(null);
-  toast(`${route.name}: ${route.letters} letters, dusk in ${route.daylightMinutes} minutes`, 4.2);
+  toast(`${route.name} in the ${craft.name}: ${route.letters} parcels, ${state.startCargoKg} kg aboard, dusk in ${route.daylightMinutes} minutes`, 4.2);
 }
 
 function deliverLetter(how) {
@@ -126,13 +148,20 @@ function deliverLetter(how) {
   state.lettersDelivered += 1;
   state.activeTarget += 1;
   state.islandsVisited.add(target.island);
+  if (target.cargo) {
+    state.cargoKindsDelivered.add(target.cargo.id);
+    state.flight.cargoKg = Math.max(0, state.flight.cargoKg - target.cargo.kg);
+    if (target.cargo.fragile && state.flight.damage > 0) state.fragileBroken += 1;
+  }
+  if (state.flight.y < 120) state.lowDelivery = true;
+  if (state.daylightLeft <= 0) state.nightDelivery = true;
   if (how === 'ring') state.ringsThreaded += 1;
   if (how === 'parcel') state.parcelsDropped += 1;
   audio.deliveryChime();
   const left = state.route.letters - state.lettersDelivered;
   toast(left > 0
-    ? `Delivered to ${target.name} — ${left} letter${left === 1 ? '' : 's'} still aboard`
-    : 'Last letter away! Land on any lit strip to stamp the route', 3.8);
+    ? `${target.cargo ? target.cargo.name : 'Parcel'} delivered to ${target.name} — ${Math.round(state.flight.cargoKg)} kg still aboard, she flies lighter already`
+    : 'Last parcel away! Land on any lit strip to stamp the route', 3.8);
 }
 
 function dropParcel() {
@@ -198,6 +227,30 @@ function awardMedals(grade) {
   earn('storm-post', state.route.wind.gust >= 6);
   earn('whole-map', state.islandsVisited.size >= 6);
   earn('postmaster', grade === 'S');
+  earn('ring-ten', state.ringsThreaded >= 10);
+  earn('parcel-six', state.parcelsDropped >= 6);
+  earn('thermal-600', (state.bestThermalClimb || 0) > 600);
+  earn('centred', (state.flight.centredSeconds || 0) >= 20);
+  earn('high-post', state.maxAltitude >= 1500);
+  earn('low-post', state.lowDelivery);
+  earn('swift-200', state.maxSpeedKmh >= 200);
+  earn('slow-hand', state.flight.speed * 3.6 < 95);
+  earn('three-strips', state.stripsVisited.size >= 3);
+  earn('six-strips', state.stripsVisited.size >= 6);
+  earn('dry-tank', state.flight.fuel < 5);
+  earn('full-tank', state.flight.fuel >= 90);
+  earn('heavy-lift', state.startCargoKg > 90);
+  earn('fragile-whole', state.fragileBroken === 0 && state.cargoKindsDelivered.size >= 3);
+  earn('bees', state.cargoKindsDelivered.has('bees') && state.flight.damage === 0);
+  earn('cake', state.cargoKindsDelivered.has('cake') && state.fragileBroken === 0);
+  earn('night-owl', state.nightDelivery);
+  earn('dawn-patrol', state.daylightLeft > state.route.daylightMinutes * 30);
+  earn('crosswind', state.route.wind.name === 'ashfall crosswind');
+  earn('moth', state.flight.aircraft && state.flight.aircraft.id === 'moth');
+  earn('hauler', state.flight.aircraft && state.flight.aircraft.id === 'hauler');
+  earn('dart', state.flight.aircraft && state.flight.aircraft.id === 'ember');
+  earn('all-cargo', state.cargoKindsDelivered.size >= 6);
+  earn('grand-tour', state.route.name === 'The Whole Archipelago');
   try { localStorage.setItem('thermal-post-medals', JSON.stringify([...owned])); } catch { /* private mode */ }
   return fresh.filter(Boolean);
 }
@@ -306,6 +359,8 @@ function stepGame(dt) {
   const daylightShare = state.daylightLeft / (state.route.daylightMinutes * 60);
   state.sun = Math.min(1, 0.38 + (1 - Math.max(-0.25, daylightShare)) * 0.58);
   state.bestThermalClimb = Math.max(state.bestThermalClimb || 0, state.flight.thermalClimb);
+  state.maxAltitude = Math.max(state.maxAltitude, state.flight.y);
+  state.maxSpeedKmh = Math.max(state.maxSpeedKmh, state.flight.speed * 3.6);
 
   const wind = { ...state.route.wind, fromDeg: 240 };
   stepFlight(state.flight, pilotInput(), state.thermals, wind, dt, state.time);
@@ -367,7 +422,8 @@ function stageShot(name) {
     state.daylightLeft = 9 * 60 + 24;
     state.sun = 0.55;
     state.camera = 'chase';
-    state.targets[2] = { x: 180, y: 500, z: 210, radius: 86, heading: -2.10, name: 'Kestrel Cove', island: 'kestrel', done: false };
+    state.targets[2] = { x: 180, y: 500, z: 210, radius: 86, heading: -2.10, name: 'Kestrel Cove', island: 'kestrel', done: false,
+      cargo: { id: 'medicine', name: 'fever medicine', kg: 9, fragile: true } };
     state.flight = newFlight(route, { x: 950, y: 545, z: 800, heading: -2.10 });
     Object.assign(state.flight, { bank: 0.52, pitch: 0.05, speed: 42, throttle: 0.58, fuel: 68, vertical: 4.1, lift: 4.9, inThermal: true, centred: true });
     state.thermals[0] = { ...state.thermals[0], x: 240, z: 300, radius: 340, strength: 4.6, top: 1150 };
@@ -385,7 +441,8 @@ function stageShot(name) {
       z: strip.z - Math.cos(rad) * 1080, heading: rad,
     });
     Object.assign(state.flight, { bank: 0.06, pitch: -0.04, speed: 33, throttle: 0.34, fuel: 44, vertical: -1.8, lift: 0, inThermal: false });
-    state.targets[5] = { x: strip.x + Math.sin(rad) * 900, y: strip.alt + 300, z: strip.z + Math.cos(rad) * 900, radius: 58, heading: rad, name: 'Pinewatch', island: 'pinewatch', done: false };
+    state.targets[5] = { x: strip.x + Math.sin(rad) * 900, y: strip.alt + 300, z: strip.z + Math.cos(rad) * 900, radius: 58, heading: rad, name: 'Pinewatch', island: 'pinewatch', done: false,
+      cargo: { id: 'rings', name: 'wedding rings', kg: 2, fragile: false } };
   } else if (name === 'night') {
     state.lettersDelivered = 8;
     state.activeTarget = 8;
@@ -395,7 +452,8 @@ function stageShot(name) {
     const town = islandById('lantern');
     state.flight = newFlight(route, { x: town.x - 980, y: 445, z: town.z - 1080, heading: 0.74 });
     Object.assign(state.flight, { bank: -0.22, pitch: 0.03, speed: 41, throttle: 0.5, fuel: 31, vertical: 1.4, lift: 0, inThermal: false });
-    state.targets[8] = { x: town.x + 260, y: 400, z: town.z + 330, radius: 62, heading: 0.74, name: 'Lantern Town', island: 'lantern', done: false };
+    state.targets[8] = { x: town.x + 260, y: 400, z: town.z + 330, radius: 62, heading: 0.74, name: 'Lantern Town', island: 'lantern', done: false,
+      cargo: { id: 'cake', name: 'birthday cake', kg: 7, fragile: true } };
   } else {                                          // storm over the fjord
     state.route = ROUTES[15];
     state.targets = buildTargets(state.route);
@@ -408,9 +466,14 @@ function stageShot(name) {
     const fjord = islandById('fjord');
     state.flight = newFlight(state.route, { x: fjord.x - 1050, y: 845, z: fjord.z - 1450, heading: 0.62 });
     Object.assign(state.flight, { bank: 0.46, pitch: 0.10, speed: 52, throttle: 0.82, fuel: 16, vertical: 4.6, lift: 5.1, inThermal: true });
-    state.targets[4] = { x: fjord.x + 180, y: 905, z: fjord.z + 280, radius: 62, heading: 0.62, name: 'Fjord of Bells', island: 'fjord', done: false };
+    state.targets[4] = { x: fjord.x + 180, y: 905, z: fjord.z + 280, radius: 62, heading: 0.62, name: 'Fjord of Bells', island: 'fjord', done: false,
+      cargo: { id: 'serum', name: 'snake serum', kg: 8, fragile: true } };
     state.thermals[1] = { ...state.thermals[1], x: fjord.x + 1100, z: fjord.z - 200, radius: 420, strength: 5.4, top: 1500 };
   }
+  state.startCargoKg = state.targets.reduce((sum, t) => sum + (t.cargo ? t.cargo.kg : 0), 0);
+  state.flight.cargoKg = state.targets
+    .slice(state.activeTarget)
+    .reduce((sum, t) => sum + (t.cargo ? t.cargo.kg : 0), 0);
   state.time = 12.35;
 }
 
@@ -435,6 +498,20 @@ function buildRouteBoard() {
     MEDALS.map((m) => `${owned.has(m.id) ? '★' : '☆'} ${m.name}`).join(' · ');
 }
 
+// The hangar: keys 1-6 (or Z to cycle) pick the airframe before a route.
+// The demo plane behind the title card repaints at once, so the choice is
+// visible before it is flown.
+function selectAircraft(index, quiet = false) {
+  state.aircraftIndex = ((index % AIRCRAFT.length) + AIRCRAFT.length) % AIRCRAFT.length;
+  const craft = AIRCRAFT[state.aircraftIndex];
+  if (state.flight) state.flight.aircraft = craft;
+  const line = document.getElementById('hangar-line');
+  if (line) {
+    line.textContent = `Hangar ${state.aircraftIndex + 1}/6 · ${craft.name} — ${craft.role}: ${craft.blurb} (keys 1-6)`;
+  }
+  if (!quiet) toast(`${craft.name} — ${craft.role}. ${craft.blurb}.`, 2.6);
+}
+
 document.getElementById('fly-button').addEventListener('click', () => { audio.start(); startRoute(ROUTES[0]); });
 document.getElementById('routes-button').addEventListener('click', () => { buildRouteBoard(); showPanel('route-card'); });
 document.getElementById('routes-close').addEventListener('click', () => showPanel('title-card'));
@@ -453,6 +530,11 @@ window.addEventListener('keydown', (event) => {
     toast(state.camera === 'cockpit' ? 'Cockpit — instruments lit, nose ahead' : 'Chase view', 1.8);
   }
   if (key === 'e') dropParcel();
+  if (['1', '2', '3', '4', '5', '6'].includes(key)) {
+    if (state.mode === 'title' || state.mode === 'finished') selectAircraft(Number(key) - 1);
+    else toast('Pick your airframe on the title board — keys 1-6, six in the hangar', 2.4);
+  }
+  if (key === 'z' && state.mode === 'title') selectAircraft(state.aircraftIndex + 1);
   if (key === 'p' && (state.mode === 'flying' || state.mode === 'paused')) {
     state.mode = state.mode === 'flying' ? 'paused' : 'flying';
   }
@@ -480,5 +562,6 @@ const shotParam = new URLSearchParams(location.search).get('shot');
 state.flight = newFlight(ROUTES[0], { x: -1900, y: 560, z: -2100, heading: 0.72 });
 Object.assign(state.flight, { bank: 0.34, speed: 44, throttle: 0.55, fuel: 76, vertical: 2.6, lift: 2.4, inThermal: true });
 state.targets = buildTargets(ROUTES[0]);
+selectAircraft(0, true);
 if (shotParam) stageShot(shotParam);
 requestAnimationFrame(frame);

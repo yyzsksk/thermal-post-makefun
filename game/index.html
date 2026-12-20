@@ -11,25 +11,27 @@
   <canvas id="sky" width="1280" height="720" aria-label="Thermal Post flight game canvas"></canvas>
 
   <section id="title-card" class="panel">
-    <p class="kicker">A THIRSTY MAIL PLANE · 36 THERMALS · 6 ISLANDS</p>
+    <p class="kicker">6 AIRFRAMES · 36 THERMALS · 6 ISLANDS · 12 CARGO KINDS</p>
     <h1>THERMAL<br>POST</h1>
-    <p class="tagline">Your engine drinks. The sky gives free altitude to pilots
-      patient enough to circle inside rising air. Deliver <strong>18 letters</strong>,
-      thread the gold rings, and land on a lit strip before dusk eats the map.</p>
+    <p class="tagline">Your engine drinks, and every kilo aboard deepens the sink.
+      The sky gives free altitude to pilots patient enough to circle inside rising
+      air. Deliver <strong>medicine, wedding rings, a hive of bees</strong> across
+      24 routes, thread the gold rings, and land on a lit strip before dusk.</p>
+    <p class="keys-line" id="hangar-line">Hangar 1/6 · Kestrel K-3 — balanced mail plane (keys 1-6)</p>
     <div class="title-actions">
       <button id="fly-button" type="button">Fly the Kestrel Round</button>
-      <button id="routes-button" type="button" class="ghost">24 routes</button>
+      <button id="routes-button" type="button" class="ghost">24 routes × 6 airframes</button>
       <button id="help-button" type="button" class="ghost">How to fly</button>
     </div>
-    <p class="keys-line">Mouse or ← → bank · ↑ ↓ pitch · Shift / Ctrl throttle ·
-      E drop a letter · C cockpit · Space flare</p>
+    <p class="keys-line">1-6 pick airframe · Mouse or ← → bank · ↑ ↓ pitch ·
+      Shift / Ctrl throttle · E drop a parcel · C cockpit · Space flare</p>
   </section>
 
   <section id="route-card" class="panel hidden" aria-label="Route selection">
     <div class="panel-head">
       <div>
         <p class="kicker">POSTMASTER'S BOARD</p>
-        <h2>24 routes, 9 winds, 12 medals</h2>
+        <h2>24 routes × 6 airframes, 9 winds, 36 medals</h2>
       </div>
       <button id="routes-close" type="button" class="ghost">Back</button>
     </div>
@@ -46,7 +48,13 @@
       <li><strong>Thermals</strong> are the pale spirals with birds in them. Bank inside
         one, throttle back, and climb for free — the vario needle sings.</li>
       <li><strong>Rings</strong> are deliveries: thread the gold ring, or press E to drop
-        a letter parcel onto the red postbox below.</li>
+        a parcel onto the red postbox below.</li>
+      <li><strong>Cargo</strong> has weight: 12 kinds from wedding rings (2 kg) to engine
+        spares (26 kg). A full load sinks deeper and drinks faster; she livens with
+        every delivery. Fragile kinds — cake, serum, the bees — crack if you scrape.</li>
+      <li><strong>Airframes</strong> keys 1-6 in the hangar: the Lantern Moth dances in
+        thermals, the Ashfall Hauler lifts heavy loads, the Ember Dart outruns dusk
+        and empties the tank doing it.</li>
       <li><strong>Stall</strong> under 65 km/h the nose drops. Dive to buy speed back;
         every metre of height is a coin.</li>
       <li><strong>Landing</strong> line up with a lit strip, under 135 km/h, sinking
